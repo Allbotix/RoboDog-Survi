@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Go2 Control Hub</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg: #0a0a0a; --bg2: #141414; --bg3: #1e1e1e;
+  --red: #dc2626; --red-dark: #991b1b; --red-light: #ef4444;
+  --text: #e5e5e5; --text-dim: #a3a3a3; --border: #2a2a2a;
+}
+body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; height: 100vh; overflow: hidden; }
+
+.header { background: var(--bg2); border-bottom: 2px solid var(--red); padding: 8px 20px; display: flex; align-items: center; justify-content: space-between; height: 44px; }
+.header h1 { font-size: 16px; font-weight: 700; color: var(--red); letter-spacing: 1px; }
+.header .status { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--text-dim); }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: pulse 2s infinite; }
+.status-dot.connected { background: #22c55e; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+.main { display: grid; grid-template-columns: 240px 1fr 300px; height: calc(100vh - 44px); }
+
+/* LEFT PANEL */
+.left-panel { background: var(--bg2); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
+.panel-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; color: var(--red); padding: 10px 12px 6px; border-bottom: 1px solid var(--border); }
+.sensor-list { padding: 4px; }
+.sensor-btn { width: 100%; padding: 8px 10px; background: var(--bg3); border: 1px solid var(--border); border-radius: 5px; color: var(--text); font-size: 12px; cursor: pointer; margin-bottom: 3px; text-align: left; transition: all 0.12s; display: flex; align-items: center; gap: 6px; }
+.sensor-btn:hover { border-color: var(--red); background: rgba(220,38,38,0.08); }
+.sensor-btn.active { border-color: var(--red); background: rgba(220,38,38,0.15); color: var(--red-light); }
+.sensor-btn .icon { font-size: 14px; }
+
+.data-section { flex: 1; border-top: 1px solid var(--border); overflow-y: auto; padding: 6px; }
+.data-card { background: var(--bg3); border: 1px solid var(--border); border-radius: 5px; padding: 8px; margin-bottom: 4px; }
+.data-card h4 { font-size: 10px; color: var(--red); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+.data-row { display: flex; justify-content: space-between; padding: 2px 0; font-size: 11px; border-bottom: 1px solid rgba(255,255,255,0.03); }
+.data-row:last-child { border: none; }
+.data-label { color: var(--text-dim); }
+.data-value { color: var(--text); font-family: 'Courier New', monospace; font-weight: 600; font-size: 10px; }
+
+/* CENTER */
+.center-panel { background: var(--bg); display: flex; flex-direction: column; overflow: hidden; }
+.viz-header { padding: 6px 12px; background: var(--bg2); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.viz-tab { padding: 4px 10px; background: var(--bg3); border: 1px solid var(--border); border-radius: 4px; color: var(--text-dim); font-size: 11px; cursor: pointer; transition: all 0.12s; }
+.viz-tab:hover { border-color: var(--red); }
+.viz-tab.active { background: var(--red-dark); border-color: var(--red); color: white; }
+.viz-content { flex: 1; display: flex; align-items: center; justify-content: center; padding: 8px; overflow: hidden; position: relative; }
+.stream-container { width: 100%; height: 100%; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.stream-container.active { display: flex; }
+.stream-container img { max-width: 100%; max-height: 100%; border: 1px solid var(--border); border-radius: 5px; object-fit: contain; }
+.stream-dual { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; height: 100%; }
+.stream-triple { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; width: 100%; height: 100%; }
+.stream-box { display: flex; flex-direction: column; background: var(--bg2); border: 1px solid var(--border); border-radius: 5px; overflow: hidden; min-height: 0; }
+.stream-box-label { font-size: 10px; color: var(--red); padding: 4px 8px; text-transform: uppercase; letter-spacing: 1px; background: var(--bg3); border-bottom: 1px solid var(--border); text-align: center; }
+.stream-box img { width: 100%; flex: 1; object-fit: contain; min-height: 0; }
+
+/* Position Map */
+#mapContainer { width: 100%; height: 100%; position: relative; display: none; }
+#mapContainer.active { display: block; }
+#positionMap { width: 100%; height: 100%; background: var(--bg2); border: 1px solid var(--border); border-radius: 5px; cursor: grab; }
+#positionMap:active { cursor: grabbing; }
+.map-controls { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 10; }
+.map-ctrl-btn { width: 32px; height: 32px; background: var(--bg3); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.map-ctrl-btn:hover { border-color: var(--red); background: rgba(220,38,38,0.15); }
+.map-info { position: absolute; bottom: 8px; left: 8px; background: rgba(10,10,10,0.85); border: 1px solid var(--border); border-radius: 4px; padding: 6px 10px; font-size: 10px; color: var(--text-dim); font-family: monospace; z-index: 10; }
+
+/* RIGHT PANEL */
+.right-panel { background: var(--bg2); border-left: 1px solid var(--border); overflow-y: auto; padding-bottom: 16px; }
+.ctrl-section { padding: 4px 8px; }
+.ctrl-section-title { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; color: var(--red); padding: 3px 0 4px; margin-top: 2px; border-bottom: 1px solid var(--border); }
+.move-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 6px 0; max-width: 180px; margin: 0 auto; }
+.move-btn { width: 100%; aspect-ratio: 1; border: 1px solid var(--border); background: var(--bg3); color: var(--text); border-radius: 5px; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; transition: all 0.1s; user-select: none; }
+.move-btn:hover { border-color: var(--red); background: rgba(220,38,38,0.15); }
+.move-btn:active { background: var(--red); color: white; transform: scale(0.95); }
+.move-btn.stop-btn { background: var(--red-dark); border-color: var(--red); font-size: 10px; font-weight: 700; }
+.move-btn.stop-btn:hover { background: var(--red); }
+.move-btn.empty { visibility: hidden; }
+.speed-control { padding: 4px 0; }
+.speed-control label { font-size: 10px; color: var(--text-dim); display: block; margin-bottom: 2px; }
+.speed-slider { width: 100%; -webkit-appearance: none; height: 5px; border-radius: 3px; background: var(--bg3); outline: none; }
+.speed-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--red); cursor: pointer; }
+.speed-value { text-align: center; font-size: 11px; color: var(--text); }
+.action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 4px 0; }
+.action-btn { padding: 7px 4px; background: var(--bg3); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 10px; cursor: pointer; transition: all 0.1s; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.action-btn:hover { border-color: var(--red); background: rgba(220,38,38,0.12); }
+.action-btn:active { background: var(--red); color: white; }
+.action-btn.danger { border-color: var(--red-dark); color: var(--red-light); }
+.action-btn.danger:hover { background: var(--red-dark); color: white; }
+.action-btn.full-width { grid-column: span 2; }
+.euler-control { padding: 4px 0; }
+.euler-row { display: flex; align-items: center; gap: 4px; margin-bottom: 3px; }
+.euler-row label { font-size: 10px; color: var(--text-dim); width: 32px; }
+.euler-slider { flex: 1; -webkit-appearance: none; height: 4px; border-radius: 2px; background: var(--bg3); outline: none; }
+.euler-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--red); cursor: pointer; }
+.euler-val { font-size: 10px; font-family: monospace; color: var(--text); width: 36px; text-align: right; }
+.battery-bar { height: 12px; background: var(--bg3); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+.battery-fill { height: 100%; background: var(--red); transition: width 0.5s; border-radius: 3px; }
+.battery-fill.good { background: #22c55e; }
+.battery-fill.warn { background: #eab308; }
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--red-dark); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>GO2 CONTROL HUB</h1>
+  <div class="status">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Connecting...</span>
+    <span id="batteryText">BAT: ---%</span>
+    <button id="streamModeBtn" onclick="toggleStreamMode()" style="background:var(--bg3);border:1px solid var(--border);color:var(--text-dim);padding:2px 8px;border-radius:3px;font-size:10px;cursor:pointer;">Mode: Poll</button>
+  </div>
+</div>
+
+<div class="main">
+  <!-- LEFT PANEL -->
+  <div class="left-panel">
+    <div class="panel-title">Sensors</div>
+    <div class="sensor-list">
+      <button class="sensor-btn active" data-sensor="realsense" onclick="selectSensor('realsense')"><span class="icon">&#128247;</span> RealSense D435i</button>
+      <button class="sensor-btn" data-sensor="front_cam" onclick="selectSensor('front_cam')"><span class="icon">&#128249;</span> Front Camera</button>
+      <button class="sensor-btn" data-sensor="all_cams" onclick="selectSensor('all_cams')"><span class="icon">&#127909;</span> All Cameras</button>
+      <button class="sensor-btn" data-sensor="rs_color" onclick="selectSensor('rs_color')"><span class="icon">&#127912;</span> RS Color Only</button>
+      <button class="sensor-btn" data-sensor="rs_depth" onclick="selectSensor('rs_depth')"><span class="icon">&#127758;</span> RS Depth Only</button>
+      <button class="sensor-btn" data-sensor="position_map" onclick="selectSensor('position_map')"><span class="icon">&#128506;</span> Position Map</button>
+      <button class="sensor-btn" data-sensor="imu" onclick="selectSensor('imu')"><span class="icon">&#9854;</span> IMU</button>
+      <button class="sensor-btn" data-sensor="lidar" onclick="selectSensor('lidar')"><span class="icon">&#128225;</span> LiDAR</button>
+      <button class="sensor-btn" data-sensor="bms" onclick="selectSensor('bms')"><span class="icon">&#128267;</span> Battery (BMS)</button>
+      <button class="sensor-btn" data-sensor="robot_state" onclick="selectSensor('robot_state')"><span class="icon">&#129302;</span> Robot State</button>
+    </div>
+
+    <div class="panel-title">Sensor Data</div>
+    <div class="data-section" id="dataSection">
+      <div class="data-card" id="imuData" style="display:none"><h4>IMU</h4><div id="imuRows"></div></div>
+      <div class="data-card" id="posData" style="display:none"><h4>Position / Velocity</h4><div id="posRows"></div></div>
+      <div class="data-card" id="lidarData" style="display:none"><h4>LiDAR</h4><div id="lidarRows"></div></div>
+      <div class="data-card" id="bmsData" style="display:none"><h4>Battery</h4><div id="bmsRows"></div></div>
+      <div class="data-card" id="footData" style="display:none"><h4>Foot Forces</h4><div id="footRows"></div></div>
+      <div class="data-card" id="obstacleData" style="display:none"><h4>Obstacles</h4><div id="obstacleRows"></div></div>
+    </div>
+  </div>
+
+  <!-- CENTER PANEL -->
+  <div class="center-panel">
+    <div class="viz-header">
+      <div class="viz-tab active" data-viz="realsense" onclick="selectVizTab(this)">RS Dual</div>
+      <div class="viz-tab" data-viz="front_cam" onclick="selectVizTab(this)">Front Cam</div>
+      <div class="viz-tab" data-viz="all_cams" onclick="selectVizTab(this)">All Cameras</div>
+      <div class="viz-tab" data-viz="rs_color" onclick="selectVizTab(this)">Color</div>
+      <div class="viz-tab" data-viz="rs_depth" onclick="selectVizTab(this)">Depth</div>
+      <div class="viz-tab" data-viz="position_map" onclick="selectVizTab(this)">Position Map</div>
+    </div>
+    <div class="viz-content">
+      <!-- Dual RealSense -->
+      <div class="stream-container active" id="viz-realsense">
+        <div class="stream-dual">
+          <div class="stream-box"><div class="stream-box-label">RGB Color</div><img src="/stream/realsense_color" alt="Color"></div>
+          <div class="stream-box"><div class="stream-box-label">Depth Map</div><img src="/stream/realsense_depth" alt="Depth"></div>
+        </div>
+      </div>
+      <!-- Front Camera -->
+      <div class="stream-container" id="viz-front_cam">
+        <img src="/stream/front_camera" alt="Front Camera" style="max-height:100%">
+      </div>
+      <!-- All Cameras -->
+      <div class="stream-container" id="viz-all_cams">
+        <div class="stream-triple">
+          <div class="stream-box"><div class="stream-box-label">Front Camera</div><img src="/stream/front_camera" alt="Front"></div>
+          <div class="stream-box"><div class="stream-box-label">RS Color</div><img src="/stream/realsense_color" alt="Color"></div>
+          <div class="stream-box"><div class="stream-box-label">RS Depth</div><img src="/stream/realsense_depth" alt="Depth"></div>
+        </div>
+      </div>
+      <!-- Color Only -->
+      <div class="stream-container" id="viz-rs_color">
+        <img src="/stream/realsense_color" alt="RealSense Color">
+      </div>
+      <!-- Depth Only -->
+      <div class="stream-container" id="viz-rs_depth">
+        <img src="/stream/realsense_depth" alt="RealSense Depth">
+      </div>
+      <!-- Position Map -->
+      <div id="mapContainer">
+        <canvas id="positionMap"></canvas>
+        <div class="map-controls">
+          <button class="map-ctrl-btn" onclick="mapZoomIn()" title="Zoom In">+</button>
+          <button class="map-ctrl-btn" onclick="mapZoomOut()" title="Zoom Out">-</button>
+          <button class="map-ctrl-btn" onclick="mapReset()" title="Reset View">&#8634;</button>
+          <button class="map-ctrl-btn" onclick="mapCenterOnRobot()" title="Center on Robot">&#9678;</button>
+          <button class="map-ctrl-btn" onclick="clearTrail()" title="Clear Trail">&#10005;</button>
+        </div>
+        <div class="map-info" id="mapInfo">X: 0.000 Y: 0.000 Yaw: 0.0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+    <div class="panel-title">Robot Control</div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-section-title">Movement (WASD / QE)</div>
+      <div class="move-pad">
+        <div class="move-btn empty"></div>
+        <div class="move-btn" onmousedown="startMove(1,0,0)" onmouseup="stopMove()" onmouseleave="stopMove()" ontouchstart="startMove(1,0,0)" ontouchend="stopMove()">&#9650;</div>
+        <div class="move-btn empty"></div>
+        <div class="move-btn" onmousedown="startMove(0,1,0)" onmouseup="stopMove()" onmouseleave="stopMove()" ontouchstart="startMove(0,1,0)" ontouchend="stopMove()">&#9664;</div>
+        <div class="move-btn stop-btn" onclick="sendCmd('stop_move')">STOP</div>
+        <div class="move-btn" onmousedown="startMove(0,-1,0)" onmouseup="stopMove()" onmouseleave="stopMove()" ontouchstart="startMove(0,-1,0)" ontouchend="stopMove()">&#9654;</div>
+        <div class="move-btn" onmousedown="startMove(0,0,0.8)" onmouseup="stopMove()" onmouseleave="stopMove()" ontouchstart="startMove(0,0,0.8)" ontouchend="stopMove()">&#8630;</div>
+        <div class="move-btn" onmousedown="startMove(-1,0,0)" onmouseup="stopMove()" onmouseleave="stopMove()" ontouchstart="startMove(-1,0,0)" ontouchend="stopMove()">&#9660;</div>
+        <div class="move-btn" onmousedown="startMove(0,0,-0.8)" onmouseup="stopMove()" onmouseleave="stopMove()" ontouchstart="startMove(0,0,-0.8)" ontouchend="stopMove()">&#8631;</div>
+      </div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-section-title">Speed</div>
+      <div class="speed-control">
+        <label>Movement Speed</label>
+        <input type="range" class="speed-slider" id="speedSlider" min="0.1" max="1.5" step="0.1" value="0.3">
+        <div class="speed-value" id="speedValue">0.3 m/s</div>
+      </div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-section-title">Body Orientation</div>
+      <div class="euler-control">
+        <div class="euler-row"><label>Roll</label><input type="range" class="euler-slider" id="eulerRoll" min="-0.5" max="0.5" step="0.02" value="0" oninput="liveEuler()"><span class="euler-val" id="eulerRollVal">0.00</span></div>
+        <div class="euler-row"><label>Pitch</label><input type="range" class="euler-slider" id="eulerPitch" min="-0.5" max="0.5" step="0.02" value="0" oninput="liveEuler()"><span class="euler-val" id="eulerPitchVal">0.00</span></div>
+        <div class="euler-row"><label>Yaw</label><input type="range" class="euler-slider" id="eulerYaw" min="-0.5" max="0.5" step="0.02" value="0" oninput="liveEuler()"><span class="euler-val" id="eulerYawVal">0.00</span></div>
+        <button class="action-btn full-width" style="margin-top:3px" onclick="resetEuler()">Reset Orientation</button>
+      </div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-section-title">Stance</div>
+      <div class="action-grid">
+        <button class="action-btn" onclick="sendCmd('stand_up')">Stand Up</button>
+        <button class="action-btn" onclick="sendCmd('stand_down')">Stand Down</button>
+        <button class="action-btn" onclick="sendCmd('balance_stand')">Balance Stand</button>
+        <button class="action-btn" onclick="sendCmd('recovery_stand')">Recovery Stand</button>
+        <button class="action-btn" onclick="sendCmd('sit')">Sit</button>
+        <button class="action-btn" onclick="sendCmd('rise_sit')">Rise from Sit</button>
+        <button class="action-btn danger" onclick="sendCmd('damp')">Damp (Limp)</button>
+      </div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-section-title">Gait Mode</div>
+      <div class="action-grid">
+        <button class="action-btn" onclick="sendCmd('static_walk')">Static Walk</button>
+        <button class="action-btn" onclick="sendCmd('trot_run')">Trot Run</button>
+        <button class="action-btn" onclick="sendCmd('economic_gait')">Economic Gait</button>
+        <button class="action-btn" onclick="sendCmd('free_walk')">Free Walk</button>
+        <button class="action-btn" onclick="sendCmd('classic_walk',{flag:true})">Classic Walk</button>
+        <button class="action-btn" onclick="sendCmd('cross_step',{flag:true})">Cross Step</button>
+      </div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-section-title">Speed Level</div>
+      <div class="action-grid">
+        <button class="action-btn" onclick="sendCmd('speed_level',{level:0})">Low</button>
+        <button class="action-btn" onclick="sendCmd('speed_level',{level:1})">Medium</button>
+        <button class="action-btn full-width" onclick="sendCmd('speed_level',{level:2})">High</button>
+      </div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-section-title">Tricks</div>
+      <div class="action-grid">
+        <button class="action-btn" onclick="sendCmd('hello')">Hello</button>
+        <button class="action-btn" onclick="sendCmd('stretch')">Stretch</button>
+        <button class="action-btn" onclick="sendCmd('heart')">Heart</button>
+        <button class="action-btn" onclick="sendCmd('dance1')">Dance 1</button>
+        <button class="action-btn" onclick="sendCmd('dance2')">Dance 2</button>
+        <button class="action-btn" onclick="sendCmd('content')">Content</button>
+        <button class="action-btn" onclick="sendCmd('scrape')">Scrape</button>
+        <button class="action-btn" onclick="sendCmd('pose',{flag:true})">Pose</button>
+      </div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-section-title">Acrobatics</div>
+      <div class="action-grid">
+        <button class="action-btn danger" onclick="sendCmd('front_flip')">Front Flip</button>
+        <button class="action-btn danger" onclick="sendCmd('back_flip')">Back Flip</button>
+        <button class="action-btn danger" onclick="sendCmd('left_flip')">Left Flip</button>
+        <button class="action-btn danger" onclick="sendCmd('front_jump')">Front Jump</button>
+        <button class="action-btn danger" onclick="sendCmd('front_pounce')">Front Pounce</button>
+        <button class="action-btn danger" onclick="sendCmd('handstand',{flag:true})">Handstand</button>
+        <button class="action-btn danger" onclick="sendCmd('walk_upright',{flag:true})">Walk Upright</button>
+        <button class="action-btn danger" onclick="sendCmd('free_jump',{flag:true})">Free Jump</button>
+      </div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-section-title">Special</div>
+      <div class="action-grid">
+        <button class="action-btn" onclick="sendCmd('free_avoid',{flag:true})">Free Avoid</button>
+        <button class="action-btn" onclick="sendCmd('free_bound',{flag:true})">Free Bound</button>
+        <button class="action-btn full-width" onclick="sendCmd('switch_joystick',{flag:true})">Switch Joystick</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== State ====================
+let currentSensor = 'realsense';
+let moveInterval = null;
+let speed = 0.3;
+let connected = false;
+let eulerTimeout = null;
+let streamMode = 'poll'; // 'poll' = snapshot polling (better for remote), 'mjpeg' = continuous stream
+
+// Map state
+let mapZoom = 50;
+let mapOffsetX = 0, mapOffsetY = 0;
+let mapDragging = false, mapDragStartX = 0, mapDragStartY = 0;
+let mapAutoCenter = true;
+let posHistory = [];
+
+// Camera polling state
+let cameraPollTimers = {};
+const CAMERA_POLL_INTERVAL = 150; // ms between frames (~7fps, good balance for remote)
+
+// ==================== Commands ====================
+let cmdInFlight = false;  // prevent command pileup over slow connections
+let pendingCmd = null;     // store latest command to send when current finishes
+
+function sendCmd(action, extra) {
+  const body = { action, ...extra };
+  if (cmdInFlight) {
+    // Drop intermediate commands, keep only the latest
+    pendingCmd = body;
+    return;
+  }
+  cmdInFlight = true;
+  fetch('/api/command', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).then(() => {
+    cmdInFlight = false;
+    if (pendingCmd) {
+      const next = pendingCmd;
+      pendingCmd = null;
+      sendCmd(next.action, next);
+    }
+  }).catch(err => {
+    console.error('Command error:', err);
+    cmdInFlight = false;
+    pendingCmd = null;
+  });
+}
+
+function startMove(vxDir, vyDir, vyawVal) {
+  stopMove();
+  const vx = vxDir * speed;
+  const vy = vyDir * speed;
+  const vyaw = vyawVal || 0;
+  sendCmd('move', { vx, vy, vyaw });
+  moveInterval = setInterval(() => sendCmd('move', { vx, vy, vyaw }), 200);
+}
+
+function stopMove() {
+  if (moveInterval) { clearInterval(moveInterval); moveInterval = null; }
+  pendingCmd = null; // clear any queued move commands
+  cmdInFlight = false; // allow stop to go through immediately
+  fetch('/api/command', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'stop_move' })
+  }).catch(() => {});
+}
+
+function liveEuler() {
+  const roll = parseFloat(document.getElementById('eulerRoll').value);
+  const pitch = parseFloat(document.getElementById('eulerPitch').value);
+  const yaw = parseFloat(document.getElementById('eulerYaw').value);
+  document.getElementById('eulerRollVal').textContent = roll.toFixed(2);
+  document.getElementById('eulerPitchVal').textContent = pitch.toFixed(2);
+  document.getElementById('eulerYawVal').textContent = yaw.toFixed(2);
+  if (eulerTimeout) clearTimeout(eulerTimeout);
+  eulerTimeout = setTimeout(() => sendCmd('euler', { roll, pitch, yaw }), 50);
+}
+
+function resetEuler() {
+  ['Roll','Pitch','Yaw'].forEach(a => {
+    document.getElementById('euler'+a).value = 0;
+    document.getElementById('euler'+a+'Val').textContent = '0.00';
+  });
+  sendCmd('euler', { roll: 0, pitch: 0, yaw: 0 });
+}
+
+// ==================== Sensor Selection ====================
+function selectSensor(sensor) {
+  currentSensor = sensor;
+  document.querySelectorAll('.sensor-btn').forEach(b => b.classList.remove('active'));
+  const btn = document.querySelector(`.sensor-btn[data-sensor="${sensor}"]`);
+  if (btn) btn.classList.add('active');
+
+  // Map sensor to viz
+  const vizMap = { 'realsense':'realsense', 'front_cam':'front_cam', 'all_cams':'all_cams',
+                   'rs_color':'rs_color', 'rs_depth':'rs_depth', 'position_map':'position_map' };
+  const vizId = vizMap[sensor] || 'realsense';
+  document.querySelectorAll('.viz-tab').forEach(t => t.classList.toggle('active', t.dataset.viz === vizId));
+  showViz(vizId);
+  updateDataVisibility(sensor);
+}
+
+function selectVizTab(tab) {
+  document.querySelectorAll('.viz-tab').forEach(t => t.classList.remove('active'));
+  tab.classList.add('active');
+  showViz(tab.dataset.viz);
+}
+
+function showViz(vizId) {
+  document.querySelectorAll('.stream-container').forEach(c => c.classList.remove('active'));
+  document.getElementById('mapContainer').classList.remove('active');
+  if (vizId === 'position_map') {
+    document.getElementById('mapContainer').classList.add('active');
+    resizeMap();
+  } else {
+    const el = document.getElementById('viz-' + vizId);
+    if (el) el.classList.add('active');
+  }
+  // Refresh camera polling for newly visible streams
+  setTimeout(updateCameraStreams, 100);
+}
+
+function updateDataVisibility(sensor) {
+  const show = {
+    'realsense': ['imuData','posData'], 'front_cam': ['imuData','posData'],
+    'all_cams': ['posData'], 'rs_color': ['posData'], 'rs_depth': ['posData'],
+    'position_map': ['posData','imuData'], 'imu': ['imuData'],
+    'lidar': ['lidarData'], 'bms': ['bmsData'],
+    'robot_state': ['imuData','posData','footData','obstacleData'],
+  };
+  const cards = ['imuData','posData','lidarData','bmsData','footData','obstacleData'];
+  const visible = show[sensor] || [];
+  cards.forEach(id => document.getElementById(id).style.display = visible.includes(id) ? 'block' : 'none');
+}
+
+// ==================== Position Map ====================
+function resizeMap() {
+  const canvas = document.getElementById('positionMap');
+  const container = document.getElementById('mapContainer');
+  canvas.width = container.clientWidth;
+  canvas.height = container.clientHeight;
+  drawMap();
+}
+
+function drawMap() {
+  const canvas = document.getElementById('positionMap');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  if (W === 0 || H === 0) return;
+
+  ctx.fillStyle = '#0f0f0f';
+  ctx.fillRect(0, 0, W, H);
+
+  let curX = 0, curY = 0, curYaw = 0;
+  if (posHistory.length > 0) {
+    const last = posHistory[posHistory.length - 1];
+    curX = last.x; curY = last.y; curYaw = last.yaw;
+    if (mapAutoCenter) { mapOffsetX = -curX * mapZoom; mapOffsetY = curY * mapZoom; }
+  }
+
+  const ox = W / 2 + mapOffsetX;
+  const oy = H / 2 + mapOffsetY;
+
+  // Grid
+  ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 1;
+  const gs = Math.max(mapZoom, 10);
+  for (let x = ox % gs; x < W; x += gs) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = oy % gs; y < H; y += gs) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+  // 5m grid (thicker)
+  const gs5 = mapZoom * 5;
+  if (gs5 > 20) {
+    ctx.strokeStyle = '#252525'; ctx.lineWidth = 1;
+    for (let x = ox % gs5; x < W; x += gs5) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = oy % gs5; y < H; y += gs5) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  }
+
+  // Origin crosshair
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, H); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(W, oy); ctx.stroke();
+  ctx.fillStyle = '#555'; ctx.font = '9px monospace';
+  ctx.fillText('Origin', ox + 3, oy - 4);
+
+  // Scale bar
+  const scaleM = mapZoom > 100 ? 0.5 : mapZoom > 20 ? 1 : 5;
+  const scaleLen = scaleM * mapZoom;
+  ctx.strokeStyle = '#666'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(W - 20 - scaleLen, H - 20); ctx.lineTo(W - 20, H - 20); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(W - 20 - scaleLen, H - 24); ctx.lineTo(W - 20 - scaleLen, H - 16); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(W - 20, H - 24); ctx.lineTo(W - 20, H - 16); ctx.stroke();
+  ctx.fillStyle = '#888'; ctx.font = '10px monospace';
+  ctx.fillText(scaleM + 'm', W - 20 - scaleLen / 2 - 8, H - 6);
+
+  // Trail
+  if (posHistory.length > 1) {
+    // Gradient trail: older = dimmer
+    const len = posHistory.length;
+    for (let i = 1; i < len; i++) {
+      const alpha = 0.15 + 0.6 * (i / len);
+      ctx.strokeStyle = `rgba(220, 38, 38, ${alpha})`;
+      ctx.lineWidth = 1.5 + (i / len);
+      ctx.beginPath();
+      ctx.moveTo(ox + posHistory[i-1].x * mapZoom, oy - posHistory[i-1].y * mapZoom);
+      ctx.lineTo(ox + posHistory[i].x * mapZoom, oy - posHistory[i].y * mapZoom);
+      ctx.stroke();
+    }
+  }
+
+  // Current position (robot arrow)
+  if (posHistory.length > 0) {
+    const rpx = ox + curX * mapZoom;
+    const rpy = oy - curY * mapZoom;
+
+    // Glow
+    const grad = ctx.createRadialGradient(rpx, rpy, 0, rpx, rpy, 20);
+    grad.addColorStop(0, 'rgba(220, 38, 38, 0.3)');
+    grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(rpx - 20, rpy - 20, 40, 40);
+
+    // Arrow
+    ctx.save();
+    ctx.translate(rpx, rpy);
+    ctx.rotate(-curYaw);
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.moveTo(14, 0); ctx.lineTo(-7, -8); ctx.lineTo(-3, 0); ctx.lineTo(-7, 8);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#ff6666'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = '#dc2626'; ctx.font = 'bold 10px monospace';
+    ctx.fillText(`(${curX.toFixed(2)}, ${curY.toFixed(2)})`, rpx + 16, rpy - 6);
+  }
+
+  // Compass
+  ctx.save();
+  ctx.translate(50, 50);
+  ctx.strokeStyle = '#444'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#dc2626'; ctx.font = 'bold 10px sans-serif';
+  ctx.fillText('N', -4, -24);
+  ctx.fillStyle = '#555'; ctx.font = '9px sans-serif';
+  ctx.fillText('E', 24, 4); ctx.fillText('S', -3, 32); ctx.fillText('W', -30, 4);
+  // North arrow
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(-4, -10); ctx.lineTo(4, -10); ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  document.getElementById('mapInfo').textContent =
+    `X: ${curX.toFixed(3)}  Y: ${curY.toFixed(3)}  Yaw: ${(curYaw * 180 / Math.PI).toFixed(1)}\u00B0  Zoom: ${mapZoom.toFixed(0)}px/m  Trail: ${posHistory.length}pts`;
+}
+
+function mapZoomIn() { mapZoom = Math.min(500, mapZoom * 1.3); drawMap(); }
+function mapZoomOut() { mapZoom = Math.max(5, mapZoom / 1.3); drawMap(); }
+function mapReset() { mapZoom = 50; mapOffsetX = 0; mapOffsetY = 0; mapAutoCenter = true; drawMap(); }
+function mapCenterOnRobot() { mapAutoCenter = true; drawMap(); }
+function clearTrail() { posHistory = []; drawMap(); }
+
+// Map mouse interaction
+const mapCanvas = document.getElementById('positionMap');
+mapCanvas.addEventListener('mousedown', (e) => {
+  mapDragging = true; mapDragStartX = e.clientX - mapOffsetX; mapDragStartY = e.clientY - mapOffsetY; mapAutoCenter = false;
+});
+mapCanvas.addEventListener('mousemove', (e) => {
+  if (mapDragging) { mapOffsetX = e.clientX - mapDragStartX; mapOffsetY = e.clientY - mapDragStartY; drawMap(); }
+});
+mapCanvas.addEventListener('mouseup', () => mapDragging = false);
+mapCanvas.addEventListener('mouseleave', () => mapDragging = false);
+mapCanvas.addEventListener('wheel', (e) => {
+  e.preventDefault(); mapAutoCenter = false;
+  if (e.deltaY < 0) mapZoom = Math.min(500, mapZoom * 1.15);
+  else mapZoom = Math.max(5, mapZoom / 1.15);
+  drawMap();
+});
+
+// ==================== Data Polling (sequential - no pileup) ====================
+let statePollActive = false;
+let posHistPollActive = false;
+
+function pollState() {
+  if (statePollActive) return; // skip if previous request still in flight
+  statePollActive = true;
+  fetch('/api/state').then(r => r.json()).then(data => {
+    connected = true;
+    document.getElementById('statusDot').classList.add('connected');
+    document.getElementById('statusText').textContent = 'Connected';
+    updateRobotData(data.robot);
+    updateLidarData(data.lidar);
+    updateBmsData(data.bms);
+  }).catch(() => {
+    connected = false;
+    document.getElementById('statusDot').classList.remove('connected');
+    document.getElementById('statusText').textContent = 'Disconnected';
+  }).finally(() => { statePollActive = false; });
+}
+
+function pollPositionHistory() {
+  if (posHistPollActive) return;
+  if (!document.getElementById('mapContainer').classList.contains('active') && posHistory.length > 0) return;
+  posHistPollActive = true;
+  fetch('/api/position_history').then(r => r.json()).then(data => {
+    posHistory = data;
+    if (document.getElementById('mapContainer').classList.contains('active')) drawMap();
+  }).catch(() => {}).finally(() => { posHistPollActive = false; });
+}
+
+function dataRow(l, v) {
+  return `<div class="data-row"><span class="data-label">${l}</span><span class="data-value">${v}</span></div>`;
+}
+
+function updateRobotData(r) {
+  if (!r || !r.position) return;
+  let imuHtml = '';
+  if (r.imu) {
+    imuHtml += dataRow('Roll', r.imu.rpy[0].toFixed(4)+' rad');
+    imuHtml += dataRow('Pitch', r.imu.rpy[1].toFixed(4)+' rad');
+    imuHtml += dataRow('Yaw', r.imu.rpy[2].toFixed(4)+' rad');
+    imuHtml += dataRow('Gyro', r.imu.gyroscope.map(v=>v.toFixed(3)).join(', '));
+    imuHtml += dataRow('Accel', r.imu.accelerometer.map(v=>v.toFixed(3)).join(', '));
+    imuHtml += dataRow('Temp', r.imu.temperature+' C');
+  }
+  document.getElementById('imuRows').innerHTML = imuHtml;
+
+  let posHtml = '';
+  posHtml += dataRow('Pos XYZ', r.position.map(v=>v.toFixed(3)).join(', '));
+  posHtml += dataRow('Vel XYZ', r.velocity.map(v=>v.toFixed(3)).join(', '));
+  posHtml += dataRow('Yaw Spd', r.yaw_speed.toFixed(3)+' rad/s');
+  posHtml += dataRow('Height', r.body_height.toFixed(3)+' m');
+  posHtml += dataRow('Mode', r.mode);
+  posHtml += dataRow('Gait', r.gait_type);
+  posHtml += dataRow('Error', r.error_code === 0 ? 'None' : r.error_code);
+  document.getElementById('posRows').innerHTML = posHtml;
+
+  if (r.foot_force) {
+    let html = '';
+    ['FR','FL','RR','RL'].forEach((l,i) => html += dataRow(l, r.foot_force[i]));
+    document.getElementById('footRows').innerHTML = html;
+  }
+  if (r.range_obstacle) {
+    let html = '';
+    ['Front','Right','Back','Left'].forEach((l,i) => html += dataRow(l, r.range_obstacle[i].toFixed(3)+' m'));
+    document.getElementById('obstacleRows').innerHTML = html;
+  }
+}
+
+function updateLidarData(l) {
+  if (!l || Object.keys(l).length === 0) { document.getElementById('lidarRows').innerHTML = dataRow('Status','No data'); return; }
+  let html = '';
+  html += dataRow('Firmware', l.firmware_version || 'N/A');
+  html += dataRow('Rotation', l.rotation_speed+' Hz');
+  html += dataRow('Cloud Freq', l.cloud_frequency+' Hz');
+  html += dataRow('Cloud Size', l.cloud_size);
+  html += dataRow('Pkt Loss', (l.cloud_packet_loss*100).toFixed(2)+'%');
+  html += dataRow('IMU Freq', l.imu_frequency+' Hz');
+  html += dataRow('Error', l.error_state === 0 ? 'None' : l.error_state);
+  document.getElementById('lidarRows').innerHTML = html;
+}
+
+function updateBmsData(b) {
+  if (!b || Object.keys(b).length === 0) { document.getElementById('bmsRows').innerHTML = dataRow('Status','No data'); return; }
+  let html = '';
+  html += dataRow('Charge', b.soc+'%');
+  html += `<div class="battery-bar"><div class="battery-fill ${b.soc>50?'good':b.soc>20?'warn':''}" style="width:${b.soc}%"></div></div>`;
+  html += dataRow('Current', b.current+' mA');
+  html += dataRow('Cycles', b.cycle);
+  document.getElementById('bmsRows').innerHTML = html;
+  document.getElementById('batteryText').textContent = 'BAT: '+b.soc+'%';
+}
+
+// ==================== Slider Events ====================
+document.getElementById('speedSlider').addEventListener('input', function() {
+  speed = parseFloat(this.value);
+  document.getElementById('speedValue').textContent = speed.toFixed(1)+' m/s';
+});
+
+// ==================== Keyboard Controls ====================
+const keysDown = new Set();
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (keysDown.has(k)) return;
+  keysDown.add(k);
+  switch(k) {
+    case 'w': startMove(1,0,0); break;
+    case 's': startMove(-1,0,0); break;
+    case 'a': startMove(0,1,0); break;
+    case 'd': startMove(0,-1,0); break;
+    case 'q': startMove(0,0,0.8); break;
+    case 'e': startMove(0,0,-0.8); break;
+    case ' ': e.preventDefault(); stopMove(); break;
+  }
+});
+document.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  keysDown.delete(k);
+  if (['w','a','s','d','q','e'].includes(k)) stopMove();
+});
+
+// ==================== Camera Polling ====================
+let activePollLoops = {}; // track active polling loops by key
+let pollGeneration = 0;   // incremented on each updateCameraStreams to cancel old loops
+
+function updateCameraStreams() {
+  pollGeneration++; // cancel all previous polling loops
+  const gen = pollGeneration;
+
+  const activeContainers = document.querySelectorAll('.stream-container.active, #mapContainer.active');
+  const allImgs = document.querySelectorAll('.stream-container img, #mapContainer img');
+
+  if (streamMode === 'mjpeg') {
+    allImgs.forEach(img => {
+      const src = img.dataset.stream || img.getAttribute('src');
+      if (src && src.includes('/stream/')) {
+        img.src = src;
+        img.dataset.stream = src;
+      }
+    });
+    return;
+  }
+
+  // Poll mode: sequential fetch (wait for previous frame before requesting next)
+  activeContainers.forEach(container => {
+    container.querySelectorAll('img').forEach(img => {
+      const streamSrc = img.dataset.stream || img.getAttribute('src') || '';
+      let snapshotUrl = '';
+      if (streamSrc.includes('realsense_color')) snapshotUrl = '/snapshot/realsense_color';
+      else if (streamSrc.includes('realsense_depth')) snapshotUrl = '/snapshot/realsense_depth';
+      else if (streamSrc.includes('front_camera')) snapshotUrl = '/snapshot/front_camera';
+
+      if (snapshotUrl) {
+        img.dataset.stream = streamSrc.includes('/stream/') ? streamSrc : img.dataset.stream;
+        // Sequential polling: only request next frame after current one loads
+        function pollNext() {
+          if (gen !== pollGeneration) return; // cancelled
+          const newImg = new window.Image();
+          newImg.onload = () => {
+            if (gen !== pollGeneration) return;
+            img.src = newImg.src;
+            // Small delay then fetch next frame
+            setTimeout(pollNext, 50);
+          };
+          newImg.onerror = () => {
+            if (gen !== pollGeneration) return;
+            setTimeout(pollNext, 500); // retry slower on error
+          };
+          newImg.src = snapshotUrl + '?t=' + Date.now();
+        }
+        pollNext();
+      }
+    });
+  });
+}
+
+function toggleStreamMode() {
+  streamMode = streamMode === 'poll' ? 'mjpeg' : 'poll';
+  document.getElementById('streamModeBtn').textContent = streamMode === 'poll' ? 'Mode: Poll' : 'Mode: Stream';
+  updateCameraStreams();
+}
+
+// ==================== Init ====================
+window.addEventListener('resize', () => {
+  if (document.getElementById('mapContainer').classList.contains('active')) resizeMap();
+});
+updateDataVisibility('realsense');
+setInterval(pollState, 1000);
+setInterval(pollPositionHistory, 2000);
+pollState();
+pollPositionHistory();
+
+// Store original stream URLs and start polling mode
+document.querySelectorAll('.stream-container img').forEach(img => {
+  img.dataset.stream = img.getAttribute('src');
+});
+setTimeout(updateCameraStreams, 500);
+</script>
+</body>
+</html>
